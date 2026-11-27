@@ -9,23 +9,25 @@ The utility consists of an App called "Auth Provider Util" and two sObjects: "Au
 
 There are also two platform event objects because Auth Providers cannot use DML, so we use a platform event with a trigger to create logging records and update the login information.
 
-Note: Security implementation needs to be simplified in the next release.
+Event subscribers persist records using explicit system-mode database operations. Public mapping lookups use user mode.
 
 ## Dependency - Package Info
 The following package need to be installed first before installing this package.
-If you use the *managed package* you need to installed the managed package dependency and if you use the *unlocked version* you need to use the unlocked dependency.
 | Info | Value |
 |---|---|
 |Name|Lightweight - Apex Unit Test Util v2|
-|Version|2.4.0-1|
-|Managed Installation URL | */packaging/installPackage.apexp?p0=04tP3000000M6OXIA0* |
-|Unlocked Installation URL| */packaging/installPackage.apexp?p0=04tP3000000M6Q9IAK* |
+|Version|2.9.0-1|
+|Managed Installation URL | */packaging/installPackage.apexp?p0=04tP3000002MBWjIAO* |
 |Github URL | https://github.com/jfwberg/lightweight-apex-unit-test-util-v2         |
 | | |
+|Name|Lightweight - OAuth DPoP Util@0.1.0-3|
+|Version|0.1.0-3|
+|Managed Installation URL | */packaging/installPackage.apexp?p0=04tP3000002MBTVIA4* |
+|Github URL | https://github.com/jfwberg/lightweight-oauth-dpop-util                |
+| | |
 |Name|Lightweight - Apex REST Util|
-|Version|0.11.0-1|
-|Managed Installation URL | */packaging/installPackage.apexp?p0=04tP3000000M6gHIAS* |
-|Unlocked Installation URL| */packaging/installPackage.apexp?p0=04tP3000000M6htIAC* |
+|Version|0.16.0-1|
+|Managed Installation URL | */packaging/installPackage.apexp?p0=04tP3000002MEWDIA4* |
 |Github URL | https://github.com/jfwberg/lightweight-apex-rest-util                 |
 
 
@@ -33,13 +35,12 @@ If you use the *managed package* you need to installed the managed package depen
 | Package Info | Value |
 |---|---|
 |Name|Lightweight - Auth Provider Util v2|
-|Version|0.12.0-1|
-|Managed Installation URL | */packaging/installPackage.apexp?p0=04tP3000000MVUzIAO* |
-|Unlocked Installation URL| */packaging/installPackage.apexp?p0=04tP3000000MW1FIAW* |
+|Version|0.13.0-1|
+|Managed Installation URL | */packaging/installPackage.apexp?p0=04tP3000002MGGHIA4* |
 
-## Assign permissions to Automated Process User
-Since the Spring 24 release platform events started running as the Automated Process User. Making the logging fail due to access issue.
-To fix this I created a specific permission set for this user that can be assigned using the code below.
+## Legacy permissions for Automated Process User
+Earlier versions checked CRUD and field access while processing platform events as the Automated Process User. The current version uses system-mode persistence and does not require this permission assignment for event processing.
+The existing permission set remains available for compatibility with earlier versions:
 ```java
 insert new PermissionSetAssignment(
     AssigneeId      = [SELECT Id FROM User          WHERE alias = 'autoproc']?.Id,
@@ -48,6 +49,9 @@ insert new PermissionSetAssignment(
 ```
 
 ## Implementation example
+An example (de-coupled) implementation can be found in the Lightweight - JWT Bearer DPoP Auth Provider Repo
+https://github.com/jfwberg/lightweight-jwt-bearer-dpop-auth-provider
+
 An example (de-coupled) implementation can be found in the Lightweight - OAuth 2.0 JWT Client Credentials Auth Provider Repo
 https://github.com/jfwberg/lightweight-oauth-jwt-client-credentials-auth-provider
 
@@ -138,12 +142,12 @@ Auth.UserData authUserData = lwt.getAuthUserDataFromCookieHeader(String cookieHe
 
 ## Security notes
 There are two permission sets included:
-1) *Auth Provider Util Admin*: Use this permission set for users that manage users mappings and are allowed to see the logs. This Permission Set gives full access.
-2) *Auth Provider Util User*: Use this for users who only need to be able to use an Auth Provider. This permission set gives users only access to read their own mapping record, access to create a log event and update the login details for their own mapping record.
+1) *Lightweight - Auth Provider Util* (`Lightweight_Auth_Provider_Util`): The existing broad permission set remains unchanged. Assign it only to administrators who manage mappings and logs.
+2) *Lightweight - Auth Provider Util User* (`Lightweight_Auth_Provider_Util_User`): Grants read access to owned mappings, permission to publish log, login-history and mapping events, and access to user external credentials. It grants no mapping edits or stored-log access. It includes the event Read permission required by Salesforce for publishing. Event subscribers update login statistics in system mode.
 
-The Sharing model is set to private so users only have access to records they own.
+User mappings use private sharing, so ordinary users can read their owned mappings.
 
-The OwnerId field is set to the Salesforce user by a trigger to manage this.
+The mapping trigger sets OwnerId to User__c on insert and update. Existing mappings receive the ownership correction when next updated.
 
 !! As with every user mapping, whether its custom or the Federation Identifier fields, make sure the correct Admin access is supplied so users cannot impersonate other users by updating fields. Users should only have read access to to the mapping object to prevent impersonation. Again, speak to your security expert to validate all settings.!!
 

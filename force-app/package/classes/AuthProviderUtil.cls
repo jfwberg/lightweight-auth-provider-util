@@ -18,25 +18,10 @@ global with sharing class AuthProviderUtil implements Callable{
     // Switch for allowing to test validation logic
     @TestVisible private static Boolean ignoreValidationInTest = true;
 
-    // User mapping variables, used for checking if a mapping exists
-    private static Boolean userMappingRetrieved = false;
-    private static Auth_Provider_User_Mapping__c userMapping;
-
-
     /** **************************************************************************************************** **
      **                                          PRIVATE CONSTANTS                                           **
      ** **************************************************************************************************** **/
-    // Describe the objects for security checks (Need to update this)
-    private static final Schema.DescribeSObjectResult LOG_DESCRIBE_RESULT     = Auth_Provider_Log__c.getSObjectType().getDescribe(SObjectDescribeOptions.DEFERRED);
-    private static final Schema.DescribeSObjectResult MAP_DESCRIBE_RESULT     = Auth_Provider_User_Mapping__c.getSObjectType().getDescribe(SObjectDescribeOptions.DEFERRED);
-    private static final Schema.DescribeSObjectResult HIS_DESCRIBE_RESULT     = Auth_Provider_Login_History__c.getSObjectType().getDescribe(SObjectDescribeOptions.DEFERRED);
-    
-    // Describe the events for security checks (Need to update this)
-    private static final Schema.DescribeSObjectResult LOG_EVT_DESCRIBE_RESULT = Auth_Provider_Log_Event__e.getSObjectType().getDescribe(SObjectDescribeOptions.DEFERRED);
-    private static final Schema.DescribeSObjectResult MAP_EVT_DESCRIBE_RESULT = Auth_Provider_User_Mapping_Event__e.getSObjectType().getDescribe(SObjectDescribeOptions.DEFERRED);
-    private static final Schema.DescribeSObjectResult HIS_EVT_DESCRIBE_RESULT = Auth_Provider_Login_History_Event__e.getSObjectType().getDescribe(SObjectDescribeOptions.DEFERRED);
-
-    // Create a list of log fields with describes (these are the createable fields only)
+    // Describe log fields for input length validation
     private static final Schema.DescribeFieldResult[] LOG_FIELD_DESCRIBE_RESULTS = new Schema.DescribeFieldResult[]{
         Auth_Provider_Log__c.Auth_Provider_Name__c.getDescribe(),
         Auth_Provider_Log__c.User__c.getDescribe(),
@@ -44,13 +29,10 @@ global with sharing class AuthProviderUtil implements Callable{
         Auth_Provider_Log__c.Message__c.getDescribe()
     };
 
-    // Create a list of mapping fields with describes (these are the updateable fields only)
+    // Describe mapping fields for input length validation
     private static final Schema.DescribeFieldResult[] MAP_FIELD_DESCRIBE_RESULTS = new Schema.DescribeFieldResult[]{
         Auth_Provider_User_Mapping__c.Auth_Provider_Name__c.getDescribe(),
-        Auth_Provider_User_Mapping__c.User__c.getDescribe(),
-        Auth_Provider_User_Mapping__c.Last_Auth_Provider_Log__c.getDescribe(),
-        Auth_Provider_User_Mapping__c.Last_Login_Date__c.getDescribe(),
-        Auth_Provider_User_Mapping__c.Number_of_Logins__c.getDescribe()
+        Auth_Provider_User_Mapping__c.User__c.getDescribe()
     };
     
     // Create a list of mapping fields with describes (these are the updateable fields only)
@@ -63,23 +45,6 @@ global with sharing class AuthProviderUtil implements Callable{
         Auth_Provider_Login_History__c.Provider_Type__c.getDescribe(),
         Auth_Provider_Login_History__c.Login_Info__c.getDescribe()
     };
-
-    // Log access messages
-    private static final String LOG_SOBJECT_ACCESS_MSG = 'The current user is not allowed to CREATE "Auth_Provider_Log__c" records.';
-    private static final String LOG_FIELD_ACCESS_MSG   = 'The current user does not have CREATE access on "Auth_Provider_Name__c", "User__c", "Log_Id__c" and "Message__c" fields on the "Auth_Provider_Log__c" sObject.';
-    
-    // Mapping access messages
-    private static final String MAP_SOBJECT_ACCESS_MSG = 'The current user is not allowed to UPDATE "Auth_Provider_User_Mapping__c" records.';
-    private static final String MAP_FIELD_ACCESS_MSG   = 'The current user does not have UPDATE access on the "Last_Login_Date__c","Number_of_Logins__c" and "Last_Auth_Provider_Log__c" fields on the "Auth_Provider_User_Mapping__c" sObject.';
-
-    // Mapping access messages
-    private static final String HIS_SOBJECT_ACCESS_MSG = 'The current user is not allowed to CREATE "Auth_Provider_Login_History__c" records.';
-    private static final String HIS_FIELD_ACCESS_MSG   = 'The current user does not have CREATE access on the "User__c", "Auth_Provider_Name__c", "Flow_Type__c", "Timestamp__c", "Success__c","Provider_Type__c" and "Login_Info__c" fields on the "Auth_Provider_Login_History__c" sObject.';
-
-    // Event access messages
-    private static final String LOG_EVT_SOBJECT_ACCESS_MSG = 'The current user is not allowed to CREATE "Auth_Provider_Log_Event__e" records.';
-    private static final String MAP_EVT_SOBJECT_ACCESS_MSG = 'The current user is not allowed to CREATE "Auth_Provider_User_Mapping_Event__e" records.';
-    private static final String HIS_EVT_SOBJECT_ACCESS_MSG = 'The current user is not allowed to CREATE "Auth_Provider_Login_History_Event__c" records.';
 
     // Add validation mesages
     @TestVisible private static final String LOG_INPUT_VALIDATION_MSG  = 'The fields "Auth_Provider_Name__c", "User__c", "Log_Id__c" and  "Message__c" on the sObject "Auth_Provider_Log__c" are mandatory and cannot be blank.';
@@ -156,7 +121,7 @@ global with sharing class AuthProviderUtil implements Callable{
      **                                        GLOBAL SUPPORT METHODS                                        **
      ** **************************************************************************************************** **/
     /**
-     * @description    Method to manage the security and input validation for an Auth_Provider_Log__c record
+     * @description    Method to manage input validation for an Auth_Provider_Log__c record
      *                 This takes care of the boilerplate code when this utility is used from an Auth
      *                 Provider Class
      * @param          authProviderName           The DeveloperName of the auth provider
@@ -168,14 +133,9 @@ global with sharing class AuthProviderUtil implements Callable{
      *                 only one record at a time.
      * @false-positive PMD.ExcessiveParameterList It's not that many parameters over the threshold of
      *                                            3. Imho this is still fine.
-     * @false-positive PMD.ApexCRUDViolation      The CRUD is checked with a utility method so PMD does
-     *                                            not pick up on this.
      */
-    @SuppressWarnings('PMD.ExcessiveParameterList, PMD.ApexCRUDViolation')
+    @SuppressWarnings('PMD.ExcessiveParameterList')
     global static void insertLog(String authProviderName, String userId, String logId, String message){
-        
-        // Check the current user can create Auth_Provider_Log_Event__e records
-        checkLogEventCreateAccess();
 
         // Validate the input values and specify the exception message to be thrown
         validateInput(
@@ -206,7 +166,7 @@ global with sharing class AuthProviderUtil implements Callable{
 
 
     /**
-     * @description    Method to manage the security and input validation for an Auth_Provider_Log__c record
+     * @description    Method to manage input validation for an Auth_Provider_Log__c record
      *                 This takes care of the boilerplate code when this utility is used from an Auth
      *                 Provider Class
      * @param          authProviderName           The DeveloperName of the auth provider
@@ -217,14 +177,9 @@ global with sharing class AuthProviderUtil implements Callable{
      *                 only one record at a time.
      * @false-positive PMD.ExcessiveParameterList It's not that many parameters over the threshold of
      *                                            3. Imho this is still fine.
-     * @false-positive PMD.ApexCRUDViolation      The CRUD is checked with a utility method so PMD does
-     *                                            not pick up on this.
      */
-    @SuppressWarnings('PMD.ExcessiveParameterList, PMD.ApexCRUDViolation')
+    @SuppressWarnings('PMD.ExcessiveParameterList')
     global static void insertLoginHistoryRecord(String authProviderName, String userId, String flowType, Datetime timestamp, Boolean success, String providerType, String loginInfo){
-        
-        // Check the current user can create Auth_Provider_Log_Event__e records
-        checkLoginHistoryEventInsertAccess();
 
         // Validate the input values and specify the exception message to be thrown
         validateInput(
@@ -265,14 +220,8 @@ global with sharing class AuthProviderUtil implements Callable{
      * @description    Method to update the mapping record's login details on successful token request
      * @param          authProviderName      The DeveloperName of the auth provider
      * @param          userId                The 18 character Id of the required user
-     * @false-positive PMD.ApexCRUDViolation The CRUD is checked with a utility method so PMD does not
-     *                                       pick up on this.
      */
-    @SuppressWarnings('PMD.ApexCRUDViolation')
     global static void updateMappingLoginDetails(String authProviderName, String userId){
-        
-        // Check the current user can create Auth_Provider_User_Mapping_Event__e records
-        checkMappingEventCreateAccess();
 
         // Validate the input values and specify the exception message to be thrown
         validateInput(
@@ -322,53 +271,20 @@ global with sharing class AuthProviderUtil implements Callable{
      **                                       PRIVATE SUPPORT METHODS                                        **
      ** **************************************************************************************************** **/
     /**
-     * @description Method to "Lazily" get a user mapping record
+     * @description Method to get a user mapping record with user permissions
      * @param       authProviderName The DeveloperName of the auth provider
      * @param       userId           The 18 character Id of the required user
      * @return      The Auth_Provider_User_Mapping__c record
      */
     private static Auth_Provider_User_Mapping__c getUserMappingRecord(String authProviderName, String userId){
         
-        // Lazy loading where the value can be null, so switched to a simple boolean value
-        if(!userMappingRetrieved){
-            
-            // Query the relatd user mapping, the combination of 
-            Auth_Provider_User_Mapping__c[] userMappings = [
-                SELECT Id, Number_of_Logins__c, Target_User_Identifier__c FROM Auth_Provider_User_Mapping__c
-                WHERE User__c = :userId AND Auth_Provider_Name__c = :authProviderName
-                WITH SECURITY_ENFORCED LIMIT 1
-            ];
-
-            userMapping = (userMappings.isEmpty()) ? null : userMappings[0];
-        }
-
-        // Return the log record if it exists
-        return userMapping;
-    }
-
-
-    /**
-     * @description    Method that updates the "Last Auth Provider Log" field on a user mapping record
-     * @param          authProviderLog       The auth provider log that needs to be popoulated
-     * @false-positive PMD.ApexCRUDViolation The CRUD is checked with a utility method so PMD does not
-     *                                       pick up on this.
-     */
-    @SuppressWarnings('PMD.ApexCRUDViolation')
-    private static void updateRelatedUserMappingLogField(Auth_Provider_Log__c authProviderLog){
-
-        // If no mapping exists nothing has to happen
-        if(!checkUserMappingExists(authProviderLog.Auth_Provider_Name__c, authProviderLog.User__c)){
-            return;
-        }
-
-        // Validate the user has update access
-        checkUserMappingUpdateAccess();
-        
-        // Update the log field value
-        userMapping.Last_Auth_Provider_Log__c = authProviderLog.Id;
-
-        // Update the mapping
-        update userMapping;
+        Auth_Provider_User_Mapping__c[] mappings = [
+            SELECT Id, Number_of_Logins__c, Target_User_Identifier__c
+            FROM Auth_Provider_User_Mapping__c
+            WHERE User__c = :userId AND Auth_Provider_Name__c = :authProviderName
+            WITH USER_MODE LIMIT 1
+        ];
+        return mappings.isEmpty() ? null : mappings[0];
     }
 
 
@@ -450,7 +366,7 @@ global with sharing class AuthProviderUtil implements Callable{
         }
 
         // Get all existing auth provider records
-        for(AuthProvider authProvider : [SELECT DeveloperName FROM AuthProvider WHERE DeveloperName IN :authProviderNames]){
+        for(AuthProvider authProvider : [SELECT DeveloperName FROM AuthProvider WHERE DeveloperName IN :authProviderNames WITH SYSTEM_MODE]){
             existingAuthProviderNames.add(authProvider.DeveloperName.toLowerCase());
         }
 
@@ -480,103 +396,97 @@ global with sharing class AuthProviderUtil implements Callable{
     }
 
 
-    /**
-     * @description    Method that insert a log record based on a platform event
-     * @param          events                        List of Auth_Provider_Log_Event__e records that
-     *                                               need to be inserted as a Auth_Provider_Log__c
-     *                                               record
-     * @false-positive PMD.ApexCRUDViolation         The CRUD is checked with a utility method so PMD
-     *                                               does not pick up on this.
-     */
-    @SuppressWarnings('PMD.ApexCRUDViolation')
+    /** Persist every log in the delivered event batch. */
     public static void insertLogRecord(Auth_Provider_Log_Event__e[] events){
-        
-        // If there are no events for some magical reason, dont run the logic
-        if(events == null || events.isEmpty()){
-            return;
-        }
-
-        // Check the current user has access to insert log records
-        checkLogInsertAccess();
-
-        // Create a new record, input validations have been done when creating the platofrm event
-        Auth_Provider_Log__c log = new Auth_Provider_Log__c(
-            Auth_Provider_Name__c = events[0].Auth_Provider_Name__c,
-            User__c               = events[0].User__c,
-            Log_Id__c             = events[0].Log_Id__c,
-            Message__c            = events[0].Message__c
-        );
-
-        // Insert the new record
-        insert log;
-
-        // Update a related user mapping (if one exists)
-        updateRelatedUserMappingLogField(log);
+        new EventHandler().insertLogs(events);
     }
 
-
-    /**
-     * @description    Method that insert a login history record based on a platform event
-     * @param          events                        List of Auth_Provider_Login_History_Event__e records that
-     *                                               need to be inserted as a Auth_Provider_Log__c
-     *                                               record
-     * @false-positive PMD.ApexCRUDViolation         The CRUD is checked with a utility method so PMD
-     *                                               does not pick up on this.
-     */
-    @SuppressWarnings('PMD.ApexCRUDViolation')
+    /** Persist every login history event in the delivered batch. */
     public static void insertHistoryRecord(Auth_Provider_Login_History_Event__e[] events){
-        
-        // If there are no events for some magical reason, dont run the logic
-        if(events == null || events.isEmpty()){
-            return;
-        }
-
-        // Check the current user has access to insert login history records
-        checkLoginHistoryCreateAccess();
-
-        // List of hisory records
-        Auth_Provider_Login_History__c[] historyRecords = new Auth_Provider_Login_History__c []{};
-
-        // Add all records
-        for (Integer i = 0, max=events.size(); i < max; i++) {
-            // Create a new record, input validations have been done when creating the platofrm event
-            historyRecords.add(new Auth_Provider_Login_History__c(
-                Auth_Provider_Name__c = events[i].Auth_Provider_Name__c,
-                User__c               = events[i].User__c,
-                Flow_Type__c          = events[i].Flow_Type__c,
-                Timestamp__c          = events[i].Timestamp__c,
-                Success__c            = events[i].Success__c,
-                Provider_Type__c      = events[i].Provider_Type__c,
-                Login_Info__c         = events[i].Login_Info__c
-            ));   
-        }
-        
-        // Insert the new record
-        insert historyRecords;
+        new EventHandler().insertHistory(events);
     }
 
+    /** Count every login event, including repeated mappings in the same batch. */
+    public static void updateMappingRecord(Auth_Provider_User_Mapping_Event__e[] events){
+        new EventHandler().updateMappings(events);
+    }
 
-    /**
-     * @description Method that updates a user mapping record based on a platform event
-     * @param       events List of Auth_Provider_User_Mapping_Event__e records that need to be updated
-     */
-    public static void updateMappingRecord (Auth_Provider_User_Mapping_Event__e[] events){
-        
-        // If there are no events for some magical reason, dont run the logic
-        if(events == null || events.isEmpty()){return;}
+    // Subscribers must update mappings owned by other users. Keep elevated access
+    // separate from the global, user-mode mapping lookup methods.
+    private without sharing class EventHandler {
+        private String mappingKey(String providerName, String userId){
+            return (providerName + '_' + userId).toLowerCase();
+        }
 
-        // If no mapping exists nothing has to happen
-        if(!checkUserMappingExists(events[0].Auth_Provider_Name__c, events[0].User__c)){return;}
+        public void insertLogs(Auth_Provider_Log_Event__e[] events){
+            if(events == null || events.isEmpty()){return;}
+            List<Auth_Provider_Log__c> logs = new List<Auth_Provider_Log__c>();
+            for(Auth_Provider_Log_Event__e event : events){
+                logs.add(new Auth_Provider_Log__c(
+                    Auth_Provider_Name__c = event.Auth_Provider_Name__c,
+                    User__c = event.User__c,
+                    Log_Id__c = event.Log_Id__c,
+                    Message__c = event.Message__c
+                ));
+            }
+            insert as system logs;
 
-        // Validate the user has update access
-        checkUserMappingUpdateAccess();
-        
-        // Update the last login date to now and up the number of logins by 1
-        userMapping.Last_Login_Date__c  = Datetime.now();
-        userMapping.Number_of_Logins__c = (userMapping.Number_of_Logins__c == null) ? 1 : userMapping.Number_of_Logins__c + 1;
+            Map<String, Id> lastLogIds = new Map<String, Id>();
+            for(Auth_Provider_Log__c log : logs){
+                lastLogIds.put(mappingKey(log.Auth_Provider_Name__c, log.User__c), log.Id);
+            }
+            Set<String> keys = lastLogIds.keySet();
+            List<Auth_Provider_User_Mapping__c> mappings = [
+                SELECT Id, Auth_Provider_User_Id_Validation__c
+                FROM Auth_Provider_User_Mapping__c
+                WHERE Auth_Provider_User_Id_Validation__c IN :keys
+                WITH SYSTEM_MODE
+            ];
+            for(Auth_Provider_User_Mapping__c mapping : mappings){
+                mapping.Last_Auth_Provider_Log__c = lastLogIds.get(mapping.Auth_Provider_User_Id_Validation__c.toLowerCase());
+            }
+            if(!mappings.isEmpty()){update as system mappings;}
+        }
 
-        // Update the mapping
-        update userMapping;
+        public void insertHistory(Auth_Provider_Login_History_Event__e[] events){
+            if(events == null || events.isEmpty()){return;}
+            List<Auth_Provider_Login_History__c> records = new List<Auth_Provider_Login_History__c>();
+            for(Auth_Provider_Login_History_Event__e event : events){
+                records.add(new Auth_Provider_Login_History__c(
+                    Auth_Provider_Name__c = event.Auth_Provider_Name__c,
+                    User__c = event.User__c,
+                    Flow_Type__c = event.Flow_Type__c,
+                    Timestamp__c = event.Timestamp__c,
+                    Success__c = event.Success__c,
+                    Provider_Type__c = event.Provider_Type__c,
+                    Login_Info__c = event.Login_Info__c
+                ));
+            }
+            insert as system records;
+        }
+
+        public void updateMappings(Auth_Provider_User_Mapping_Event__e[] events){
+            if(events == null || events.isEmpty()){return;}
+            Map<String, Integer> counts = new Map<String, Integer>();
+            for(Auth_Provider_User_Mapping_Event__e event : events){
+                String key = mappingKey(event.Auth_Provider_Name__c, event.User__c);
+                counts.put(key, counts.containsKey(key) ? counts.get(key) + 1 : 1);
+            }
+            Set<String> keys = counts.keySet();
+            // Lock before reading counters to avoid losing concurrent increments.
+            List<Auth_Provider_User_Mapping__c> mappings = [
+                SELECT Id, Auth_Provider_User_Id_Validation__c, Number_of_Logins__c
+                FROM Auth_Provider_User_Mapping__c
+                WHERE Auth_Provider_User_Id_Validation__c IN :keys
+                WITH SYSTEM_MODE FOR UPDATE
+            ];
+            for(Auth_Provider_User_Mapping__c mapping : mappings){
+                mapping.Last_Login_Date__c = Datetime.now();
+                mapping.Number_of_Logins__c = (mapping.Number_of_Logins__c == null ? 0 : mapping.Number_of_Logins__c)
+                    + counts.get(mapping.Auth_Provider_User_Id_Validation__c.toLowerCase());
+            }
+            if(!mappings.isEmpty()){update as system mappings;}
+        }
     }
 
 
@@ -601,109 +511,6 @@ global with sharing class AuthProviderUtil implements Callable{
         }
     }
     
-
-    /**
-     * @description    Method to validate INSERT access on the Aut_Provider_Log__c sObject and fields
-     * @throws         AuthProviderUtilException A user does not have the correct access level
-     * @false-positive PMD.OneDeclarationPerLine This is a declaration inside a for loop for
-     *                                           optimization. This is still easily readable and has no
-     *                                           big impact
-     */
-    @SuppressWarnings('PMD.OneDeclarationPerLine')
-    private static void checkLogInsertAccess(){
-        // sObject Access check
-        if(!LOG_DESCRIBE_RESULT.isCreateable()){
-            throw new AuthProviderUtilException(LOG_SOBJECT_ACCESS_MSG);
-        }
-        
-        // FLS Check
-        for(Integer i=0, max=LOG_FIELD_DESCRIBE_RESULTS.size();i<max;i++){
-            if(!LOG_FIELD_DESCRIBE_RESULTS[i].isCreateable()){
-                throw new AuthProviderUtilException(LOG_FIELD_ACCESS_MSG);
-            }
-        }
-    }
-
-
-    /**
-     * @description    Method to validate UPDATE access on the Aut_Provider_User_Mapping__c sObject and
-     *                 fields
-     * @throws         AuthProviderUtilException A user does not have the correct access level
-     * @false-positive PMD.OneDeclarationPerLine This is a declaration inside a for loop for
-     *                                           optimization. This is still easily readable and has no
-     *                                           big impact
-     */
-    @SuppressWarnings('PMD.OneDeclarationPerLine')
-    private static void checkUserMappingUpdateAccess(){
-        
-        // sObject Access check
-        if(!MAP_DESCRIBE_RESULT.isUpdateable()){
-            throw new AuthProviderUtilException(MAP_SOBJECT_ACCESS_MSG);
-        }
-        
-        // FLS Check
-        for(Integer i=0, max=MAP_FIELD_DESCRIBE_RESULTS.size();i<max;i++){
-            if(!MAP_FIELD_DESCRIBE_RESULTS[i].isUpdateable()){
-                throw new AuthProviderUtilException(MAP_FIELD_ACCESS_MSG);
-            }
-        }
-    }
-
-
-    /**
-     * @description    Method to validate create access on the Auth_Provider_Login_History__c sObject and
-     *                 fields
-     * @throws         AuthProviderUtilException A user does not have the correct access level
-     * @false-positive PMD.OneDeclarationPerLine This is a declaration inside a for loop for
-     *                                           optimization. This is still easily readable and has no
-     *                                           big impact
-     */
-    @SuppressWarnings('PMD.OneDeclarationPerLine')
-    private static void checkLoginHistoryCreateAccess(){
-        
-        // sObject Access check
-        if(!HIS_DESCRIBE_RESULT.isUpdateable()){
-            throw new AuthProviderUtilException(HIS_SOBJECT_ACCESS_MSG);
-        }
-        
-        // FLS Check
-        for(Integer i=0, max=HIS_FIELD_DESCRIBE_RESULTS.size();i<max;i++){
-            if(!HIS_FIELD_DESCRIBE_RESULTS[i].isUpdateable()){
-                throw new AuthProviderUtilException(HIS_FIELD_ACCESS_MSG);
-            }
-        }
-    }
-
-
-    /**
-     * @description Method to validate that the current user can create log event records
-     */
-    private static void checkLogEventCreateAccess(){
-        if(!LOG_EVT_DESCRIBE_RESULT.isCreateable()){
-            throw new AuthProviderUtilException(LOG_EVT_SOBJECT_ACCESS_MSG);
-        }
-    }
-
-
-    /**
-     * @description Method to check if the current user can create user mapping event records
-     */
-    private static void checkMappingEventCreateAccess(){
-        if(!MAP_EVT_DESCRIBE_RESULT.isCreateable()){
-            throw new AuthProviderUtilException(MAP_EVT_SOBJECT_ACCESS_MSG);
-        }
-    }
-
-
-    /**
-     * @description Method to check if the current user can create login history event records
-     */
-    private static void checkLoginHistoryEventInsertAccess(){
-        if(!HIS_EVT_DESCRIBE_RESULT.isCreateable()){
-            throw new AuthProviderUtilException(HIS_EVT_SOBJECT_ACCESS_MSG);
-        }
-    }
-
 
     /** **************************************************************************************************** **
      **                                      PRIVATE EXCEPTION CLASSES                                       **

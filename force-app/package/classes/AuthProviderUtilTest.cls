@@ -11,7 +11,7 @@
 private with sharing class AuthProviderUtilTest {
     
     // User for the running the tests
-    private static final User END_USER   = utl.Tst.createRunAsUser(utl.Tst.MINIMUM_ACCESS_PROFILE, 'Lightweight_Auth_Provider_Util');
+    private static final User END_USER   = utl.Tst.createRunAsUser(utl.Tst.MINIMUM_ACCESS_PROFILE, 'Lightweight_Auth_Provider_Util_User');
     private static final User ADMIN_USER = utl.Tst.createRunAsUser(utl.Tst.MINIMUM_ACCESS_PROFILE, 'Lightweight_Auth_Provider_Util');
 
     // Test data values
@@ -55,7 +55,7 @@ private with sharing class AuthProviderUtilTest {
                 User__c = userId,
                 Target_User_Identifier__c = targetUserId
             );
-            insert userMapping;
+            insert as system userMapping;
 
             // Create a log without a user mapping
             AuthProviderUtil.insertLog(
@@ -128,7 +128,7 @@ private with sharing class AuthProviderUtilTest {
                 User__c = userId,
                 Target_User_Identifier__c = targetUserId
             );
-            insert userMapping;
+            insert as system userMapping;
             
             // Update the mapping details on the user mapping record
             AuthProviderUtil.updateMappingLoginDetails(
@@ -239,18 +239,18 @@ private with sharing class AuthProviderUtilTest {
     @IsTest
     static void testAuthProviderNameValidation(){
         
+        AuthProviderUtil.ignoreValidationInTest = false;
+        Auth_Provider_Log__c log = new Auth_Provider_Log__c(Auth_Provider_Name__c = 'randomValueHereXYZ');
         try{
-            // Don't ignore the validation in a test
-            AuthProviderUtil.ignoreValidationInTest = false;
-
-            // Run validation
-            AuthProviderUtil.validateAuthProviderName(
-                Auth_Provider_Log__c.Auth_Provider_Name__c,    
-                new SObject[]{new Auth_Provider_Log__c(Auth_Provider_Name__c = 'randomValueHereXYZ')}
+            AuthProviderUtil.validateAuthProviderName(Auth_Provider_Log__c.Auth_Provider_Name__c, new SObject[]{log});
+            Assert.isTrue(log.hasErrors(), 'An unknown auth provider must be rejected');
+            Assert.areEqual(
+                String.format(AuthProviderUtil.INVALID_AUTH_PROVIDER_MSG, new String[]{'randomValueHereXYZ'}),
+                log.getErrors()[0].getMessage(),
+                'Unexpected validation message'
             );
-        }catch(Exception e){
-            // Validate Exception message
-            utl.Tst.assertExceptionMessage(AuthProviderUtil.LOG_INPUT_VALIDATION_MSG, 'randomValueHereXYZ', e);
+        }finally{
+            AuthProviderUtil.ignoreValidationInTest = true;
         }
     }
 
@@ -298,7 +298,7 @@ private with sharing class AuthProviderUtilTest {
                 User__c = userId,
                 Target_User_Identifier__c = targetUserId
             );
-            insert userMapping;
+            insert as system userMapping;
 
             // Dymically instanciate class
             Callable extension = (Callable) Type.forName(String.valueOf(AuthProviderUtil.class)).newInstance();
@@ -389,4 +389,119 @@ private with sharing class AuthProviderUtilTest {
         Test.stopTest();
     }
     
+
+    @IsTest
+    static void testBulkEventDelivery(){
+        System.runAs(ADMIN_USER){
+            insert as system new List<Auth_Provider_User_Mapping__c>{
+                new Auth_Provider_User_Mapping__c(Auth_Provider_Name__c = authProviderName,
+                    User__c = END_USER.Id, Target_User_Identifier__c = 'end-user'),
+                new Auth_Provider_User_Mapping__c(Auth_Provider_Name__c = authProviderName,
+                    User__c = ADMIN_USER.Id, Target_User_Identifier__c = 'admin-user')
+            };
+        }
+        Test.startTest();
+        System.runAs(END_USER){
+            List<Auth_Provider_Log_Event__e> logs = new List<Auth_Provider_Log_Event__e>();
+            List<Auth_Provider_User_Mapping_Event__e> logins = new List<Auth_Provider_User_Mapping_Event__e>();
+            for(Integer i = 0; i < 200; i++){
+                String mappedUser = Math.mod(i, 2) == 0 ? END_USER.Id : ADMIN_USER.Id;
+                logs.add(new Auth_Provider_Log_Event__e(Auth_Provider_Name__c = authProviderName,
+                    User__c = mappedUser, Log_Id__c = 'bulk-' + i, Message__c = 'Bulk log'));
+                logins.add(new Auth_Provider_User_Mapping_Event__e(Auth_Provider_Name__c = authProviderName,
+                    User__c = mappedUser));
+            }
+            // An absent mapping must not prevent other mappings from being updated.
+            logins.add(new Auth_Provider_User_Mapping_Event__e(Auth_Provider_Name__c = 'Missing', User__c = END_USER.Id));
+            for(Database.SaveResult result : EventBus.publish(logs)){Assert.isTrue(result.isSuccess(), 'Log publication failed: ' + JSON.serialize(result.getErrors()));}
+            for(Database.SaveResult result : EventBus.publish(logins)){Assert.isTrue(result.isSuccess(), 'Login publication failed: ' + JSON.serialize(result.getErrors()));}
+        }
+        Test.getEventBus().deliver();
+        Test.stopTest();
+        Assert.areEqual(200, [SELECT COUNT() FROM Auth_Provider_Log__c WITH SYSTEM_MODE], 'Every log event must be persisted');
+        List<Auth_Provider_User_Mapping__c> mappings = [
+            SELECT User__c, OwnerId, Number_of_Logins__c, Last_Login_Date__c, Last_Auth_Provider_Log__r.User__c
+            FROM Auth_Provider_User_Mapping__c WITH SYSTEM_MODE
+        ];
+        Assert.areEqual(2, mappings.size(), 'Expected both mappings');
+        for(Auth_Provider_User_Mapping__c mapping : mappings){
+            Assert.areEqual(mapping.User__c, mapping.OwnerId, 'Mapping must belong to its user');
+            Assert.areEqual(100, mapping.Number_of_Logins__c, 'Repeated events must accumulate');
+            Assert.isNotNull(mapping.Last_Login_Date__c, 'Login date must be updated');
+            Assert.isNotNull(mapping.Last_Auth_Provider_Log__r, 'Log must be linked');
+            Assert.areEqual(mapping.User__c, mapping.Last_Auth_Provider_Log__r.User__c, 'Log must match the mapping user');
+        }
+    }
+
+    // Keep each test below the 500-event publishing limit per test method.
+    @IsTest
+    static void testBulkHistoryEventDelivery(){
+        Test.startTest();
+        System.runAs(END_USER){
+            List<Auth_Provider_Login_History_Event__e> history = new List<Auth_Provider_Login_History_Event__e>();
+            for(Integer i = 0; i < 200; i++){
+                history.add(new Auth_Provider_Login_History_Event__e(
+                    Auth_Provider_Name__c = authProviderName,
+                    User__c = END_USER.Id,
+                    Flow_Type__c = 'Refresh',
+                    Timestamp__c = Datetime.now(),
+                    Success__c = true
+                ));
+            }
+            for(Database.SaveResult result : EventBus.publish(history)){
+                Assert.isTrue(result.isSuccess(), 'History publication failed: ' + JSON.serialize(result.getErrors()));
+            }
+        }
+        Test.getEventBus().deliver();
+        Test.stopTest();
+        Assert.areEqual(200, [SELECT COUNT() FROM Auth_Provider_Login_History__c WITH SYSTEM_MODE], 'Every history event must be persisted');
+    }
+
+    @IsTest
+    static void testUserMappingPermissionsAndOwnership(){
+        Auth_Provider_User_Mapping__c mapping = new Auth_Provider_User_Mapping__c(
+            Auth_Provider_Name__c = authProviderName, User__c = END_USER.Id,
+            Target_User_Identifier__c = targetUserId
+        );
+        System.runAs(ADMIN_USER){insert as system mapping;}
+        System.runAs(END_USER){
+            Assert.isTrue(AuthProviderUtil.checkUserMappingExists(authProviderName, END_USER.Id), 'Owner must be able to read the mapping');
+            Assert.areEqual(targetUserId, AuthProviderUtil.getSubjectFromUserMapping(authProviderName, END_USER.Id), 'Owner must be able to read the subject');
+            Assert.isFalse(Auth_Provider_User_Mapping__c.SObjectType.getDescribe().isCreateable(), 'User must not create mappings');
+            Assert.isFalse(Auth_Provider_User_Mapping__c.SObjectType.getDescribe().isUpdateable(), 'User must not edit mappings');
+            Assert.isFalse(Auth_Provider_User_Mapping__c.SObjectType.getDescribe().isDeletable(), 'User must not delete mappings');
+            AuthProviderUtil.insertLog(authProviderName, END_USER.Id, 'restricted-user', 'Test');
+            AuthProviderUtil.updateMappingLoginDetails(authProviderName, END_USER.Id);
+            AuthProviderUtil.insertLoginHistoryRecord(authProviderName, END_USER.Id, 'Refresh', Datetime.now());
+        }
+        Test.getEventBus().deliver();
+        System.runAs(ADMIN_USER){
+            Auth_Provider_User_Mapping__c persisted = [
+                SELECT Number_of_Logins__c, Last_Auth_Provider_Log__c
+                FROM Auth_Provider_User_Mapping__c WHERE Id = :mapping.Id WITH SYSTEM_MODE
+            ];
+            Assert.areEqual(1, persisted.Number_of_Logins__c, 'Restricted user login event must be processed');
+            Assert.isNotNull(persisted.Last_Auth_Provider_Log__c, 'Restricted user log event must be processed');
+            Assert.areEqual(1, [SELECT COUNT() FROM Auth_Provider_Login_History__c WITH SYSTEM_MODE], 'Restricted user history event must be processed');
+            mapping.User__c = ADMIN_USER.Id;
+            update as system mapping;
+            mapping = [SELECT OwnerId FROM Auth_Provider_User_Mapping__c WHERE Id = :mapping.Id WITH SYSTEM_MODE];
+            Assert.areEqual(ADMIN_USER.Id, mapping.OwnerId, 'Changing mapped user must transfer ownership');
+        }
+        System.runAs(END_USER){
+            Assert.isFalse(AuthProviderUtil.checkUserMappingExists(authProviderName, ADMIN_USER.Id), 'Previous owner must not read the transferred mapping');
+        }
+    }
+
+    @IsTest
+    static void testEmptyEventBatches(){
+        Integer beforeDml = Limits.getDmlStatements();
+        AuthProviderUtil.insertLogRecord(null);
+        AuthProviderUtil.insertLogRecord(new List<Auth_Provider_Log_Event__e>());
+        AuthProviderUtil.insertHistoryRecord(null);
+        AuthProviderUtil.insertHistoryRecord(new List<Auth_Provider_Login_History_Event__e>());
+        AuthProviderUtil.updateMappingRecord(null);
+        AuthProviderUtil.updateMappingRecord(new List<Auth_Provider_User_Mapping_Event__e>());
+        Assert.areEqual(beforeDml, Limits.getDmlStatements(), 'Empty batches must not perform DML');
+    }
 }

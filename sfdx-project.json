@@ -4,32 +4,19 @@
       "path": "force-app/package",
       "default": true,
       "package": "Lightweight - Auth Provider Util v2",
-      "versionName": "v60.0 - 0.12",
-      "versionNumber": "0.12.0.NEXT",
+      "versionName": "v68.0 - 0.13",
+      "versionNumber": "0.13.0.NEXT",
       "versionDescription": "A lightweight Auth Provider Utility to add support for User Context Mapping and basic (error) logging.",
-      "ancestorVersion": "0.11.0",
+      "ancestorVersion": "HIGHEST",
       "dependencies": [
         {
-          "package": "Lightweight - Apex Unit Test Util v2@2.4.0-2"
+          "package": "Lightweight - Apex Unit Test Util v2@2.9.0-1"
         },
         {
-          "package": "Lightweight - REST Util@0.11.0-1"
-        }
-      ]
-    },
-    {
-      "path": "force-app/package",
-      "default": false,
-      "package": "Lightweight - Auth Provider Util v2 (Unlocked)",
-      "versionName": "v60.0 - 0.12",
-      "versionNumber": "0.12.0.NEXT",
-      "versionDescription": "A lightweight Auth Provider Utility to add support for User Context Mapping and basic (error) logging.",
-      "dependencies": [
-        {
-          "package": "Lightweight - Apex Unit Test Util v2 (Unlocked)@2.4.0-2"
+          "package": "Lightweight - OAuth DPoP Util@0.1.0-3"
         },
         {
-          "package": "Lightweight - REST Util (Unlocked)@0.11.0-1"
+          "package": "Lightweight - REST Util@0.16.0-1"
         }
       ]
     }
@@ -37,12 +24,11 @@
   "name": "lightweight-auth-provider-util",
   "namespace": "lwt",
   "sfdcLoginUrl": "https://login.salesforce.com",
-  "sourceApiVersion": "60.0",
+  "sourceApiVersion": "68.0",
   "packageAliases": {
-    "Lightweight - Apex Unit Test Util v2@2.4.0-2": "04tP3000000M6OXIA0",
-    "Lightweight - Apex Unit Test Util v2 (Unlocked)@2.4.0-2": "04tP3000000M6Q9IAK",
-    "Lightweight - REST Util@0.11.0-1": "04tP3000000M6gHIAS",
-    "Lightweight - REST Util (Unlocked)@0.11.0-1": "04tP3000000M6htIAC",
+    "Lightweight - Apex Unit Test Util v2@2.9.0-1": "04tP3000002MBWjIAO",
+    "Lightweight - OAuth DPoP Util@0.1.0-3": "04tP3000002MBTVIA4",
+    "Lightweight - REST Util@0.16.0-1": "04tP3000002MEWDIA4",
     "Lightweight - Auth Provider Util v2": "0Ho4K0000008OYUSA2",
     "Lightweight - Auth Provider Util v2@0.1.0-1": "04t4K000002JuxSQAS",
     "Lightweight - Auth Provider Util v2@0.2.0-1": "04t4K000002JuyzQAC",
@@ -54,16 +40,8 @@
     "Lightweight - Auth Provider Util v2@0.8.0-1": "04tP3000000DieLIAS",
     "Lightweight - Auth Provider Util v2@0.9.0-1": "04tP3000000ENG6IAO",
     "Lightweight - Auth Provider Util v2@0.10.0-1": "04tP3000000ET0XIAW",
-    "Lightweight - Auth Provider Util v2 (Unlocked)": "0HoP30000000085KAA",
-    "Lightweight - Auth Provider Util v2 (Unlocked)@0.1.0-1": "04tP30000007GXtIAM",
-    "Lightweight - Auth Provider Util v2 (Unlocked)@0.6.0-1": "04tP30000007tB3IAI",
-    "Lightweight - Auth Provider Util v2 (Unlocked)@0.7.0-1": "04tP3000000Da0rIAC",
-    "Lightweight - Auth Provider Util v2 (Unlocked)@0.8.0-1": "04tP3000000Dj5lIAC",
-    "Lightweight - Auth Provider Util v2 (Unlocked)@0.9.0-1": "04tP3000000ENKvIAO",
-    "Lightweight - Auth Provider Util v2 (Unlocked)@0.10.0-1": "04tP3000000ET6zIAG",
     "Lightweight - Auth Provider Util v2@0.11.0-1": "04tP3000000M7FlIAK",
-    "Lightweight - Auth Provider Util v2 (Unlocked)@0.11.0-1": "04tP3000000M7HNIA0",
     "Lightweight - Auth Provider Util v2@0.12.0-1": "04tP3000000MVUzIAO",
-    "Lightweight - Auth Provider Util v2 (Unlocked)@0.12.0-1": "04tP3000000MW1FIAW"
+    "Lightweight - Auth Provider Util v2@0.13.0-1": "04tP3000002MGGHIA4"
   }
 }
